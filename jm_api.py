@@ -37,7 +37,7 @@ PORT = int(os.environ.get("JM_API_PORT", "8085"))
 ALLOW = [x.strip() for x in os.environ.get("JM_API_ALLOW", "").split(",") if x.strip()]
 LOCK = threading.Lock()
 
-USER_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9_-]{2,23}$")
+USER_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_-]{2,23}$")
 PASS_RE = re.compile(r"^[A-Za-z0-9._-]{4,32}$")
 
 
@@ -279,7 +279,7 @@ def create_account(user=None, pw=None, ip_limit=1):
     user = user or ("u" + secrets.token_hex(4))
     pw = pw or "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(8))
     if not USER_RE.match(user):
-        raise ValueError("usuario invalido (3-24 caracteres, letras/numeros/_/-, empieza con letra)")
+        raise ValueError("usuario invalido (3-24 caracteres, letras/numeros/_/-)")
     if not PASS_RE.match(pw):
         raise ValueError("password invalido (4-32 caracteres A-Z a-z 0-9 . _ -)")
     if not isinstance(ip_limit, int) or not 0 <= ip_limit <= 100:

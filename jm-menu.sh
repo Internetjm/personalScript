@@ -1634,7 +1634,7 @@ function jm_api_menu(){
                 read -r -s -p "Contraseña (4-32 caracteres): " create_password
                 echo ""
                 read -r -p "Duración en horas (debe ser 24): " duration
-                if ! [[ "$create_user" =~ ^[a-zA-Z][a-zA-Z0-9_-]{2,23}$ ]]; then
+            if ! [[ "$create_user" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{2,23}$ ]]; then
                     echo "Usuario inválido."
                     read -r -n 1 -s -p "Presiona una tecla..."
                     continue
@@ -1709,7 +1709,7 @@ function jm_api_menu(){
                     ssh_direct|ssh_ssl|payload_ssl|slowdns|udp|v2ray) ;;
                     *) echo "Método inválido"; read -r -n 1 -s -p "Presiona una tecla..."; continue ;;
                 esac
-                if ! [[ "$render_user" =~ ^[a-zA-Z][a-zA-Z0-9_-]{2,23}$ ]] || ! [[ "$render_password" =~ ^[A-Za-z0-9._-]{4,32}$ ]]; then
+            if ! [[ "$render_user" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{2,23}$ ]] || ! [[ "$render_password" =~ ^[A-Za-z0-9._-]{4,32}$ ]]; then
                     echo "Usuario o contraseña inválidos."
                     read -r -n 1 -s -p "Presiona una tecla..."
                     continue
