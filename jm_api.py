@@ -210,7 +210,11 @@ def sync_legacy_expiry(rec):
     if not rec:
         return rec
     legacy = legacy_expiry(rec.get("username", ""))
-    if not legacy or legacy[0] == str(rec.get("panel_exp", "")):
+    current_ts = int(rec.get("expires_at") or 0)
+    if not legacy or (
+        legacy[0] == str(rec.get("panel_exp", ""))
+        and current_ts == legacy[1]
+    ):
         return rec
     synced = dict(rec)
     synced.update({"panel_exp": legacy[0], "expires_at": legacy[1]})
