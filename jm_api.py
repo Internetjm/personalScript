@@ -191,6 +191,33 @@ def acct_file(user):
     return "/etc/jm-api/accounts/%s.json" % user
 
 
+def legacy_expiry(user):
+    """Lee la fecha que modifica el menu legacy (opcion 1)."""
+    m = re.search(r"^%s:(\d{4}-\d{2}-\d{2})$" % re.escape(user),
+                  rd("/var/www/html/CheckUser"), re.M)
+    if not m:
+        return None
+    try:
+        day = datetime.strptime(m.group(1), "%Y-%m-%d").replace(
+            hour=23, minute=59, second=59, tzinfo=timezone.utc)
+    except ValueError:
+        return None
+    return m.group(1), int(day.timestamp())
+
+
+def sync_legacy_expiry(rec):
+    """Sincroniza una renovacion del menu legacy hacia el registro de API."""
+    if not rec:
+        return rec
+    legacy = legacy_expiry(rec.get("username", ""))
+    if not legacy or legacy[0] == str(rec.get("panel_exp", "")):
+        return rec
+    synced = dict(rec)
+    synced.update({"panel_exp": legacy[0], "expires_at": legacy[1]})
+    wr(acct_file(synced["username"]), json.dumps(synced))
+    return synced
+
+
 def exists(user):
     if os.path.exists(P(acct_file(user))):
         return True
@@ -262,6 +289,7 @@ def create_account(user=None, pw=None, ip_limit=1):
             previous = json.loads(rd(acct_file(user)) or "null")
         except ValueError:
             previous = None
+        previous = sync_legacy_expiry(previous)
         if not previous or not previous.get("created_at"):
             raise FileExistsError("el usuario ya existe y no tiene registro de la API")
         age = time.time() - int(previous["created_at"])
@@ -342,6 +370,7 @@ def reap():
             rec = json.load(open(os.path.join(d, fn)))
         except (OSError, ValueError):
             continue
+        rec = sync_legacy_expiry(rec)
         if rec.get("expires_at", 1 << 60) <= now:
             with LOCK:
                 delete_account(rec["username"], restart=False)
@@ -835,7 +864,7 @@ def load_account(user):
         rec = json.loads(rd(acct_file(user)) or "null")
     except ValueError:
         return None
-    return rec
+    return sync_legacy_expiry(rec)
 
 
 def sample_account():
@@ -922,7 +951,7 @@ class H(BaseHTTPRequestHandler):
                 return self.send(201, res)
             m = re.match(r"^/api/v1/users/([^/]+)/remaining$", path)
             if m and USER_RE.match(m.group(1)) and method == "GET":
-                rec = json.loads(rd(acct_file(m.group(1))) or "null")
+                rec = load_account(m.group(1))
                 if not rec:
                     return self.send(404, {"ok": False, "error": "no existe"})
                 return self.send(200, remaining_json(rec))
@@ -930,7 +959,7 @@ class H(BaseHTTPRequestHandler):
             if m and USER_RE.match(m.group(1)):
                 user = m.group(1)
                 if method == "GET":
-                    rec = json.loads(rd(acct_file(user)) or "null")
+                    rec = load_account(user)
                     if not rec:
                         return self.send(404, {"ok": False, "error": "no existe"})
                     return self.send(200, build_json(rec))
