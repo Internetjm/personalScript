@@ -86,6 +86,7 @@ prepare_xray_logs() {
     # Xray se ejecuta como root. Nginx/acme pueden haber creado estos archivos
     # como www-data; si quedan así, Xray falla antes de abrir sus inbounds.
     mkdir -p /var/log/xray
+    chattr -ia /var/log/xray/access.log /var/log/xray/error.log 2>/dev/null || true
     touch /var/log/xray/access.log /var/log/xray/error.log
     chown root:root /var/log/xray /var/log/xray/access.log /var/log/xray/error.log
     chmod 755 /var/log/xray
@@ -210,8 +211,8 @@ After=network.target nss-lookup.target
 [Service]
 User=root
 Environment=XRAY_LOCATION_ASSET=${XRAY_ASSETS}
-CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
-AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_DAC_OVERRIDE
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_DAC_OVERRIDE
 NoNewPrivileges=true
 ExecStart=${XRAY_BIN} run -config ${XRAY_CONFIG}
 Restart=on-failure

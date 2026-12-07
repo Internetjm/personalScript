@@ -25,7 +25,7 @@ Debe correr como root en el VPS donde esta instalado JM SCRIPT.
   python3 jm_api.py render <usuario> <perfil.json> [--link]
   python3 jm_api.py pin [sni]
 """
-import base64, hmac, json, os, re, secrets, subprocess, sys, threading, time, uuid as uuidlib
+import base64, hmac, json, os, re, secrets, stat, subprocess, sys, tempfile, threading, time, uuid as uuidlib
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -54,9 +54,32 @@ def rd(path, default=""):
 
 
 def wr(path, text, mode="w"):
-    os.makedirs(os.path.dirname(P(path)), exist_ok=True)
-    with open(P(path), mode, encoding="utf-8") as f:
-        f.write(text)
+    target = P(path)
+    directory = os.path.dirname(target)
+    os.makedirs(directory, exist_ok=True)
+    if mode != "w":
+        with open(target, mode, encoding="utf-8") as f:
+            f.write(text)
+        return
+
+    # Never truncate a live Xray config in place. If the API is interrupted
+    # during a normal open(..., "w"), Xray can be restarted against an empty
+    # file and fail with a JSON EOF. Replace the completed file atomically.
+    file_mode = stat.S_IMODE(os.stat(target).st_mode) if os.path.exists(target) else 0o644
+    fd, temporary = tempfile.mkstemp(prefix=".jm-api-", dir=directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(temporary, file_mode)
+        os.replace(temporary, target)
+    except Exception:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
 
 
 def sh(*args, stdin=None):
@@ -74,6 +97,41 @@ def svc_exists(name):
 
 def svc_active(name):
     return DRY is False and subprocess.run(["systemctl", "is-active", "--quiet", name]).returncode == 0
+
+
+def prepare_xray_logs():
+    """Make Xray's log files writable before any API-triggered restart.
+
+    The legacy menu and log rotation can leave these files with a different
+    owner or with immutable/append-only attributes. Xray runs as root but its
+    systemd unit intentionally has a restricted capability set, so repair the
+    files from jm-api (which already runs as root) before restarting it.
+    """
+    if DRY:
+        return
+
+    log_dir = P("/var/log/xray")
+    os.makedirs(log_dir, mode=0o755, exist_ok=True)
+    os.chown(log_dir, 0, 0)
+    os.chmod(log_dir, 0o755)
+
+    for name in ("access.log", "error.log"):
+        path = os.path.join(log_dir, name)
+        if os.path.lexists(path):
+            info = os.lstat(path)
+            if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+                raise RuntimeError("log de Xray invalido: %s" % path)
+            # Ignore failure when chattr is unavailable; chown/chmod below
+            # still handle the normal logrotate case.
+            try:
+                subprocess.run(["chattr", "-ia", path], capture_output=True)
+            except FileNotFoundError:
+                pass
+        else:
+            with open(path, "a", encoding="utf-8"):
+                pass
+        os.chown(path, 0, 0)
+        os.chmod(path, 0o640)
 
 
 def ports_of(proc, fallback):
@@ -183,7 +241,16 @@ def restart_services():
         if DRY:
             continue
         if svc_active(s):
-            subprocess.run(["systemctl", "restart", s], capture_output=True)
+            if s == "xray":
+                prepare_xray_logs()
+            result = subprocess.run(["systemctl", "restart", s], capture_output=True, text=True)
+            if result.returncode != 0 or (s == "xray" and not svc_active("xray")):
+                if s == "xray":
+                    prepare_xray_logs()
+                    result = subprocess.run(["systemctl", "restart", s], capture_output=True, text=True)
+                if result.returncode != 0 or (s == "xray" and not svc_active("xray")):
+                    detail = (result.stderr or result.stdout or "").strip()
+                    raise RuntimeError("no se pudo reiniciar %s%s" % (s, ": " + detail if detail else ""))
 
 
 # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Cuentas â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

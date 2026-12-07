@@ -47,6 +47,7 @@ echo -e "${GREEN}  ✅ Paquetes instalados${NC}"
 # ─── XRAY ────────────────────────────────────────────────────────────────────
 echo -e "${YELLOW}[2/8]${NC} Instalando Xray..."
 mkdir -p /etc/xray /var/log/xray
+chattr -ia /var/log/xray/access.log /var/log/xray/error.log 2>/dev/null || true
 touch /var/log/xray/access.log /var/log/xray/error.log
 chown root:root /var/log/xray /var/log/xray/access.log /var/log/xray/error.log
 chmod 755 /var/log/xray
@@ -242,8 +243,8 @@ After=network.target nss-lookup.target
 
 [Service]
 User=root
-CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
-AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_DAC_OVERRIDE
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_DAC_OVERRIDE
 NoNewPrivileges=true
 ExecStart=/usr/local/bin/xray run -config /etc/xray/config.json
 Restart=on-failure
